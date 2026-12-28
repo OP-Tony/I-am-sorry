@@ -55,11 +55,140 @@
       opacity: 0.72;
       color: rgba(219, 176, 102, 0.85);
     }
+
+    .music-bar {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      right: max(14px, env(safe-area-inset-right));
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, "Segoe UI", Arial, sans-serif;
+    }
+
+    .music-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(219, 176, 102, 0.35);
+      background: rgba(12, 14, 34, 0.62);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: rgba(255, 242, 224, 0.88);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 0.25s ease, background 0.25s ease, color 0.25s ease, transform 0.15s ease;
+    }
+
+    .music-btn:hover {
+      border-color: rgba(219, 176, 102, 0.7);
+      background: rgba(22, 18, 48, 0.78);
+    }
+
+    .music-btn:active {
+      transform: scale(0.97);
+    }
+
+    .music-btn.playing {
+      border-color: rgba(219, 176, 102, 0.68);
+      color: rgba(255, 242, 224, 0.96);
+    }
+
+    .music-btn.icon-only {
+      padding: 8px 10px;
+      letter-spacing: 0;
+    }
+
+    .music-btn .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(219, 176, 102, 0.5);
+      transition: background 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .music-btn.playing .dot {
+      background: rgba(255, 209, 117, 0.95);
+      box-shadow: 0 0 8px rgba(255, 209, 117, 0.7);
+    }
+
+    .yt-wrap {
+      position: fixed;
+      right: max(14px, env(safe-area-inset-right));
+      bottom: max(38px, calc(env(safe-area-inset-bottom) + 32px));
+      width: 200px;
+      height: 113px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(219, 176, 102, 0.28);
+      background: rgba(7, 9, 27, 0.7);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      opacity: 0.22;
+      transition: opacity 0.3s ease;
+      z-index: 15;
+    }
+
+    .yt-wrap:hover,
+    .yt-wrap.active {
+      opacity: 0.88;
+    }
+
+    .yt-wrap.hidden-error {
+      display: none;
+    }
+
+    .yt-wrap iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+
+    @media (max-width: 640px) {
+      .music-bar {
+        top: max(10px, env(safe-area-inset-top));
+        right: 50%;
+        transform: translateX(50%);
+      }
+
+      .yt-wrap {
+        width: 160px;
+        height: 90px;
+        right: 50%;
+        transform: translateX(50%);
+        bottom: max(36px, calc(env(safe-area-inset-bottom) + 30px));
+        opacity: 0.16;
+      }
+
+      .yt-wrap.active {
+        opacity: 0.72;
+      }
+    }
   </style>
 </head>
 <body>
   <canvas id="wheel" aria-label="100 Ways to Say Sorry"></canvas>
-  <div id="hint" class="hint">Tap or Space to pause &middot; R to replay</div>
+
+  <div class="music-bar" aria-label="Music controls">
+    <button id="musicBtn" class="music-btn" type="button" aria-label="Play Pesamale">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="musicLabel">Play &middot; Pesamale</span>
+    </button>
+    <button id="muteBtn" class="music-btn icon-only" type="button" aria-label="Mute music" title="Mute / Unmute" hidden>&#128266;</button>
+    <a id="ytFallback" class="music-btn" href="https://www.youtube.com/watch?v=ptwUYrguUI8&amp;t=15s" target="_blank" rel="noopener noreferrer" hidden>Open Song &#8599;</a>
+  </div>
+
+  <div id="ytWrap" class="yt-wrap" aria-label="Pesamale YouTube player">
+    <div id="ytPlayer"></div>
+  </div>
+
+  <div id="hint" class="hint">Tap or Space to play music &middot; R to replay</div>
 
   <script>
     // =====================================================================
@@ -346,6 +475,193 @@
       state.curT = state.tick;
     }
 
+    // =====================================================================
+    // Music (YouTube IFrame API - Pesamale starting at 0:15)
+    // =====================================================================
+    const SONG_VIDEO_ID = "ptwUYrguUI8";
+    const SONG_START    = 15; // seconds (0:15)
+    const SONG_TITLE    = "Pesamale";
+
+    const musicBtn   = document.getElementById("musicBtn");
+    const musicLabel = document.getElementById("musicLabel");
+    const muteBtn    = document.getElementById("muteBtn");
+    const ytWrap     = document.getElementById("ytWrap");
+    const ytFallback = document.getElementById("ytFallback");
+
+    let ytPlayer     = null;
+    let playerReady  = false;
+    let musicStarted = false;
+    let musicPlaying = false;
+    let musicMuted   = false;
+    let musicError   = false;
+    let pendingPlay  = false;
+    let ignoreState  = false;
+    let ignoreTimer  = null;
+
+    function setIgnoreState(ms) {
+      ignoreState = true;
+      if (ignoreTimer) clearTimeout(ignoreTimer);
+      ignoreTimer = setTimeout(() => {
+        ignoreState = false;
+        ignoreTimer = null;
+      }, ms);
+    }
+
+    function updateMusicUI() {
+      if (musicError) {
+        musicBtn.hidden = true;
+        muteBtn.hidden = true;
+        ytWrap.classList.add("hidden-error");
+        ytFallback.hidden = false;
+        return;
+      }
+
+      ytFallback.hidden = true;
+      musicBtn.hidden = false;
+      muteBtn.hidden = !musicStarted;
+      muteBtn.textContent = musicMuted ? "\uD83D\uDD07" : "\uD83D\uDD0A";
+      muteBtn.setAttribute("aria-label", musicMuted ? "Unmute music" : "Mute music");
+
+      if (!musicStarted) {
+        musicLabel.textContent = `Play \u00B7 ${SONG_TITLE}`;
+        musicBtn.classList.remove("playing");
+        musicBtn.setAttribute("aria-label", `Play ${SONG_TITLE}`);
+        ytWrap.classList.remove("active");
+      } else if (state.paused || !musicPlaying) {
+        musicLabel.textContent = `Paused \u00B7 ${SONG_TITLE}`;
+        musicBtn.classList.remove("playing");
+        musicBtn.setAttribute("aria-label", `Resume ${SONG_TITLE}`);
+        ytWrap.classList.remove("active");
+      } else {
+        musicLabel.textContent = `Playing \u00B7 ${SONG_TITLE}`;
+        musicBtn.classList.add("playing");
+        musicBtn.setAttribute("aria-label", `Pause ${SONG_TITLE}`);
+        ytWrap.classList.add("active");
+      }
+    }
+
+    function playSongFromStart() {
+      if (musicError) return;
+      musicStarted = true;
+      if (!playerReady || !ytPlayer) {
+        pendingPlay = true;
+        updateMusicUI();
+        return;
+      }
+      setIgnoreState(400);
+      ytPlayer.seekTo(SONG_START, true);
+      if (musicMuted) ytPlayer.mute();
+      else ytPlayer.unMute();
+      ytPlayer.playVideo();
+      musicPlaying = true;
+      updateMusicUI();
+    }
+
+    function pauseSong() {
+      pendingPlay = false;
+      if (playerReady && ytPlayer && typeof ytPlayer.pauseVideo === "function") {
+        setIgnoreState(300);
+        ytPlayer.pauseVideo();
+      }
+      musicPlaying = false;
+      updateMusicUI();
+    }
+
+    function resumeSong() {
+      if (musicError) return;
+      if (!musicStarted) {
+        playSongFromStart();
+        return;
+      }
+      if (!playerReady || !ytPlayer) {
+        pendingPlay = true;
+        updateMusicUI();
+        return;
+      }
+      setIgnoreState(400);
+      if (musicMuted) ytPlayer.mute();
+      else ytPlayer.unMute();
+      ytPlayer.playVideo();
+      musicPlaying = true;
+      updateMusicUI();
+    }
+
+    function toggleMute() {
+      if (!playerReady || !ytPlayer) return;
+      musicMuted = !musicMuted;
+      if (musicMuted) ytPlayer.mute();
+      else ytPlayer.unMute();
+      updateMusicUI();
+    }
+
+    window.onYouTubeIframeAPIReady = function () {
+      const vars = {
+        autoplay: 0,
+        controls: 1,
+        disablekb: 1,
+        fs: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        rel: 0,
+        start: SONG_START,
+      };
+      if (window.location.origin && window.location.origin !== "null") {
+        vars.origin = window.location.origin;
+      }
+
+      ytPlayer = new YT.Player("ytPlayer", {
+        videoId: SONG_VIDEO_ID,
+        playerVars: vars,
+        events: {
+          onReady() {
+            playerReady = true;
+            if (pendingPlay && !state.paused) {
+              pendingPlay = false;
+              playSongFromStart();
+            }
+          },
+          onStateChange(event) {
+            if (!window.YT || !event) return;
+            if (event.data === YT.PlayerState.ENDED) {
+              setIgnoreState(400);
+              ytPlayer.seekTo(SONG_START, true);
+              ytPlayer.playVideo();
+              return;
+            }
+            if (event.data === YT.PlayerState.PLAYING) {
+              musicStarted = true;
+              musicPlaying = true;
+              if (!ignoreState && state.paused) {
+                state.paused = false;
+                updateHint();
+              }
+              updateMusicUI();
+            } else if (event.data === YT.PlayerState.PAUSED) {
+              musicPlaying = false;
+              if (!ignoreState && musicStarted && !state.paused) {
+                state.paused = true;
+                updateHint();
+              }
+              updateMusicUI();
+            }
+          },
+          onError() {
+            musicError = true;
+            updateMusicUI();
+          },
+        },
+      });
+    };
+
+    const ytScript = document.createElement("script");
+    ytScript.src = "https://www.youtube.com/iframe_api";
+    ytScript.onerror = () => {
+      musicError = true;
+      updateMusicUI();
+    };
+    document.head.appendChild(ytScript);
+
+
     function reset() {
       spokes = createSpokes();
       state = {
@@ -357,16 +673,24 @@
         curT: 0,
         paused: false,
       };
+      if (musicStarted && !musicError) {
+        playSongFromStart();
+      }
       updateHint();
+      updateMusicUI();
     }
 
     function updateHint() {
       if (state.paused) {
-        hint.textContent = "Paused · Tap or Space to resume · R to replay";
+        hint.textContent = "Paused \u00B7 Tap or Space to resume \u00B7 R to replay";
         hint.classList.add("paused");
         hint.classList.remove("dim");
+      } else if (!musicStarted && !musicError) {
+        hint.textContent = "Tap or Space to play music \u00B7 R to replay";
+        hint.classList.remove("paused");
+        hint.classList.remove("dim");
       } else {
-        hint.textContent = "Tap or Space to pause · R to replay";
+        hint.textContent = "Tap or Space to pause \u00B7 R to replay";
         hint.classList.remove("paused");
         if (state.tick > 240) hint.classList.add("dim");
       }
@@ -409,7 +733,7 @@
         }
       }
 
-      if (tick === 240 && !state.paused) {
+      if (tick === 240 && !state.paused && (musicStarted || musicError)) {
         hint.classList.add("dim");
       }
     }
@@ -553,9 +877,30 @@
     // Controls & Animation Loop
     // =====================================================================
     function togglePause() {
+      // First tap / Space starts the song from 0:15 while keeping the wheel running
+      if (!musicStarted && !musicError && !state.paused) {
+        playSongFromStart();
+        updateHint();
+        return;
+      }
+
       state.paused = !state.paused;
+      if (state.paused) {
+        pauseSong();
+      } else {
+        resumeSong();
+      }
       updateHint();
     }
+
+    musicBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      togglePause();
+    });
+    muteBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleMute();
+    });
 
     canvas.addEventListener("click", togglePause);
     window.addEventListener("keydown", (e) => {
