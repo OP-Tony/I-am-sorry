@@ -1,7 +1,5 @@
 # I’m Sorry
 
-I’m sorry.
-
 I’m sorry for the pain I caused, for the words I said, and for the moments when I should have understood you better. I never meant to make you feel unheard, unimportant, or alone. But intention does not erase hurt, and I know that what matters most is how my actions affected you.
 
 I take responsibility for my mistakes. I was wrong, and I am truly sorry. There is no excuse that can make the hurt disappear, and I do not want to hide behind one. I should have been more patient, more honest, and more considerate.
