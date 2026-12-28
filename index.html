@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07091b" />
+  <meta property="og:title" content="100 Ways to Say Sorry" />
+  <meta property="og:description" content="A wheel of 100 ways to say sorry, one apology at a time." />
+  <title>100 Ways to Say Sorry</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(180deg, #07091b 0%, #2b1330 100%);
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      cursor: pointer;
+    }
+
+    .hint {
+      position: fixed;
+      left: 50%;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, "Segoe UI", Arial, sans-serif;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(255, 242, 224, 0.48);
+      pointer-events: none;
+      white-space: nowrap;
+      transition: opacity 1.2s ease;
+    }
+
+    .hint.dim {
+      opacity: 0.16;
+    }
+
+    .hint.paused {
+      opacity: 0.72;
+      color: rgba(219, 176, 102, 0.85);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="wheel" aria-label="100 Ways to Say Sorry"></canvas>
+  <div id="hint" class="hint">Tap or Space to pause &middot; R to replay</div>
+
+  <script>
+    // =====================================================================
+    // 1. THE PHRASES
+    // =====================================================================
+    // 100 apologies, in the order they appear on the wheel.
+    // Add or delete lines freely: spacing, font size, title and counter
+    // automatically adjust to however many phrases are in this list.
+
+    const PHRASES = [
+      // -- the plain apology ----------------------------------------------
+      "I'm so sorry", "I was wrong", "Please forgive me",
+      "I take full responsibility", "That was my mistake",
+      "I should have listened", "I owe you an apology",
+      "I didn't mean to hurt you", "I'm sorry I let you down", "I messed up",
+
+      // -- owning what I did ----------------------------------------------
+      "I'm truly sorry", "I regret my words", "I was selfish",
+      "I should have been there", "I'm sorry for yelling",
+      "I'm sorry I wasn't honest", "I was not thinking of you",
+      "I handled it badly", "I'm ashamed of how I acted",
+      "You deserved better", "I'm sorry I broke my promise",
+      "I'm sorry I forgot", "I put my pride first", "I'm sorry I didn't call",
+      "I was unfair to you", "I judged too quickly",
+      "I'm sorry I dismissed you", "I should have trusted you",
+      "I'm sorry I interrupted", "I wasn't fair",
+
+      // -- the small, specific ones ---------------------------------------
+      "I made it about me", "I'm sorry I was distant",
+      "I'm sorry I was late again", "I ignored what you needed",
+      "I let my temper win", "I said things I didn't mean",
+      "I'm sorry I made you worry", "I didn't see your side",
+      "I should have asked first", "I'm sorry I stayed silent",
+      "I took you for granted", "I'm sorry I was careless",
+      "My words were unkind", "I'm sorry for the silence",
+      "I was too proud to say it", "I'm sorry I wasn't listening",
+      "I hurt someone I care", "I'm sorry I broke your trust",
+
+      // -- the repair -----------------------------------------------------
+      "I should have said it sooner", "I'm sorry it took so long",
+      "I'm sorry I made excuses", "No excuses, just sorry",
+      "I want to make it right", "Let me make it up to you",
+      "I'm here to listen now", "I'll do better, I promise",
+      "I'll be more patient", "I'm learning from this",
+      "Tell me how to fix it", "I miss you, and I'm sorry",
+      "You matter more than winning", "I can't lose you over this",
+      "I'm sorry for the hurt", "I'm sorry for the tears",
+      "I wish I could undo it", "I'd take it back if I could",
+      "I'm sorry for my harsh words", "I was scared and lashed out",
+      "I let stress speak for me", "I'm sorry I wasn't kind",
+      "You didn't deserve that", "It was never your fault",
+      "I'm sorry I blamed you", "I'm sorry I compared us",
+      "I'm sorry I overreacted", "I misunderstood you",
+
+      // -- the ones that are harder to say --------------------------------
+      "I wasn't there for you", "I should have shown up",
+      "I'm sorry I missed it", "I forgot what mattered",
+      "I was busy, not present", "I took it out on you",
+      "I'm sorry for the bad timing", "I made you feel small",
+      "I'm sorry I wasn't gentle", "I'm sorry I held a grudge",
+      "I let it go on too long", "I should have spoken first",
+      "I'm sorry I lied", "I'm sorry I hid the truth",
+      "You can trust me again", "Give me another chance",
+      "I'm ready to talk",
+
+      // -- closing the wheel ----------------------------------------------
+      "I'm sorry, and I mean it", "I'm sorry from my heart",
+      "Forgive me when you can", "I'm grateful for you",
+      "I miss our peace, and I'm sorry", "Can we start over?",
+      "I'm sorry. Always.",
+    ];
+
+
+    // =====================================================================
+    // 2. THE COLOURS  (RGB channels 0 to 1)
+    // =====================================================================
+    const STOPS = [
+      [0.42, 0.52, 0.98], // indigo
+      [0.68, 0.48, 0.96], // violet
+      [0.96, 0.46, 0.68], // rose
+      [1.00, 0.62, 0.45], // coral
+      [1.00, 0.82, 0.46], // gold
+    ];
+
+    const BG_TOP = [0.028, 0.035, 0.105];
+    const BG_BOT = [0.17, 0.075, 0.19];
+    const CREAM  = [1.00, 0.95, 0.88];
+    const GOLD   = [0.86, 0.69, 0.40];
+    const FLASH  = [1.00, 0.97, 0.92];
+
+
+    // =====================================================================
+    // 3. THE MOTION
+    // =====================================================================
+    const TICK     = 16;      // ms per simulation tick (~60 ticks/sec)
+    const INTERVAL = 9;       // ticks between one apology appearing and the next
+    const SPIN     = 0.00004; // radians per tick; doubles once all appear
+
+
+    // =====================================================================
+    // 4. THE SHAPE  (logical 800x800 coordinates, auto-scaled to screen)
+    // =====================================================================
+    const WINDOW = 800;
+    const R0     = 182;
+    const R_MAX  = 342;
+    const RING   = 366;
+    const SANS   = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, "Segoe UI", Arial, sans-serif';
+    const SERIF  = 'Georgia, "Times New Roman", Palatino, serif';
+
+
+    // =====================================================================
+    // Helpers
+    // =====================================================================
+    function clamp(k) {
+      return Math.max(0, Math.min(1, k));
+    }
+
+    function mix(a, b, k) {
+      return [
+        a[0] + (b[0] - a[0]) * k,
+        a[1] + (b[1] - a[1]) * k,
+        a[2] + (b[2] - a[2]) * k,
+      ];
+    }
+
+    function rgba(c, alpha = 1) {
+      const r = Math.round(clamp(c[0]) * 255);
+      const g = Math.round(clamp(c[1]) * 255);
+      const b = Math.round(clamp(c[2]) * 255);
+      return `rgba(${r},${g},${b},${clamp(alpha).toFixed(4)})`;
+    }
+
+    function palette(k) {
+      const pos = clamp(k) * (STOPS.length - 1);
+      const i = Math.min(Math.floor(pos), STOPS.length - 2);
+      return mix(STOPS[i], STOPS[i + 1], pos - i);
+    }
+
+    // Deterministic PRNG so the starfield is identical every visit
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function spacedNumber(n) {
+      return String(n).split("").join(" ");
+    }
+
+    function wrapText(context, text, maxWidth) {
+      const words = text.split(/\s+/);
+      const lines = [];
+      let line = "";
+      for (const word of words) {
+        const test = line ? line + " " + word : word;
+        if (context.measureText(test).width > maxWidth && line) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = test;
+        }
+      }
+      if (line) lines.push(line);
+      return lines;
+    }
+
+    function fitSpokeSize(context, room) {
+      let size = Math.min(13, 12 * Math.max(1, sc));
+      while (size > 4.5) {
+        context.font = `${size}px ${SANS}`;
+        let widest = 0;
+        for (const p of PHRASES) {
+          const w = context.measureText(p).width;
+          if (w > widest) widest = w;
+        }
+        if (widest <= room) return size;
+        size -= 0.25;
+      }
+      return size;
+    }
+
+
+    // =====================================================================
+    // Setup & State
+    // =====================================================================
+    const canvas = document.getElementById("wheel");
+    const ctx = canvas.getContext("2d");
+    const hint = document.getElementById("hint");
+
+    const total = PHRASES.length;
+    document.title = `${total} Ways to Say Sorry`;
+    canvas.setAttribute("aria-label", `${total} Ways to Say Sorry`);
+
+    const headingTop = `${spacedNumber(total)}   W A Y S   T O   S A Y`;
+
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    let cx = viewW / 2;
+    let cy = viewH / 2;
+    let sc = 1;
+    let spokeFontPx = 11;
+    let bgGradient = null;
+    let stars = [];
+
+    function buildStars() {
+      const rng = mulberry32(7);
+      const list = [];
+      const ringRadius = RING * sc;
+      const areaFactor = Math.max(1, (viewW * viewH) / (WINDOW * WINDOW));
+      const count = Math.round(95 * Math.min(areaFactor, 2.4));
+
+      for (let i = 0; i < count; i++) {
+        const x = (rng() - 0.5) * viewW;
+        const y = (rng() - 0.5) * viewH;
+        if (Math.hypot(x, y) < ringRadius + 8 * sc) continue;
+        const bright = 0.25 + rng() * 0.45;
+        const r = [1.0, 1.4, 1.8][Math.floor(rng() * 3)] * Math.max(0.8, Math.min(1.15, sc));
+        list.push({
+          x: cx + x,
+          y: cy - y,
+          r,
+          base: bright,
+          cur: bright,
+        });
+      }
+      return list;
+    }
+
+    function resize() {
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
+      canvas.style.width = `${viewW}px`;
+      canvas.style.height = `${viewH}px`;
+
+      cx = viewW / 2;
+      cy = viewH / 2;
+
+      const square = Math.min(860, Math.min(viewW, viewH) - 8);
+      sc = Math.max(0.32, square / WINDOW);
+
+      // Build dusk gradient matching BG_TOP -> BG_BOT with 1.4 power curve
+      bgGradient = ctx.createLinearGradient(0, 0, 0, viewH);
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        bgGradient.addColorStop(t, rgba(mix(BG_TOP, BG_BOT, Math.pow(t, 1.4)), 1));
+      }
+
+      spokeFontPx = fitSpokeSize(ctx, (R_MAX - R0) * sc);
+      stars = buildStars();
+    }
+
+    function createSpokes() {
+      return PHRASES.map((text, i) => ({
+        text,
+        theta: Math.PI / 2 - (2 * Math.PI * i) / total,
+        colour: palette(total > 1 ? i / (total - 1) : 0),
+        born: null,
+      }));
+    }
+
+    let spokes = createSpokes();
+    let state = {
+      tick: 0,
+      rot: 0,
+      shown: 0,
+      done: null,
+      cur: null,
+      curT: 0,
+      paused: false,
+    };
+
+    function showCentre(i) {
+      state.cur = i;
+      state.curT = state.tick;
+    }
+
+    function reset() {
+      spokes = createSpokes();
+      state = {
+        tick: 0,
+        rot: 0,
+        shown: 0,
+        done: null,
+        cur: null,
+        curT: 0,
+        paused: false,
+      };
+      updateHint();
+    }
+
+    function updateHint() {
+      if (state.paused) {
+        hint.textContent = "Paused · Tap or Space to resume · R to replay";
+        hint.classList.add("paused");
+        hint.classList.remove("dim");
+      } else {
+        hint.textContent = "Tap or Space to pause · R to replay";
+        hint.classList.remove("paused");
+        if (state.tick > 240) hint.classList.add("dim");
+      }
+    }
+
+    function step() {
+      state.tick += 1;
+      const tick = state.tick;
+
+      // Wheel turns slowly, and doubles speed once all phrases have appeared
+      state.rot -= SPIN + (state.shown >= total ? SPIN : 0);
+
+      // Reveal one new apology every INTERVAL ticks
+      if (state.shown < total && tick % INTERVAL === 0) {
+        spokes[state.shown].born = tick;
+        showCentre(state.shown);
+        state.shown += 1;
+        if (state.shown === total) {
+          state.done = tick;
+        }
+      }
+
+      // Once full, cycle through random apologies in the centre
+      if (
+        total > 1 &&
+        state.done !== null &&
+        tick - state.done > 150 &&
+        tick - state.curT > 170
+      ) {
+        let next = Math.floor(Math.random() * (total - 1));
+        if (next >= state.cur) next += 1;
+        showCentre(next);
+      }
+
+      // Gently twinkle two stars per tick
+      if (stars.length > 0) {
+        for (let i = 0; i < 2; i++) {
+          const s = stars[Math.floor(Math.random() * stars.length)];
+          s.cur = s.base * (0.4 + Math.random() * 0.9);
+        }
+      }
+
+      if (tick === 240 && !state.paused) {
+        hint.classList.add("dim");
+      }
+    }
+
+    function render() {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Dusk gradient background
+      ctx.fillStyle = bgGradient;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      // Starfield
+      for (let i = 0; i < stars.length; i++) {
+        const s = stars[i];
+        ctx.fillStyle = rgba(CREAM, s.cur);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const r0 = R0 * sc;
+      const ring = RING * sc;
+
+      // Two faint inner circles + subtle outer ring track
+      ctx.lineWidth = Math.max(0.75, 1 * sc);
+      for (const [radius, strength] of [
+        [(R0 - 14) * sc, 0.35],
+        [(R0 - 19) * sc, 0.12],
+      ]) {
+        ctx.strokeStyle = rgba(GOLD, strength);
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = rgba(GOLD, 0.18);
+      ctx.beginPath();
+      ctx.arc(cx, cy, ring, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Gold outer progress arc
+      if (state.shown > 0) {
+        const frac = Math.min(1, state.shown / total);
+        ctx.strokeStyle = rgba(GOLD, 0.96);
+        ctx.lineWidth = Math.max(1.5, 2 * sc);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+        ctx.stroke();
+      }
+
+      // Rotating spokes
+      const tick = state.tick;
+      const sweep = (tick * 0.22) % total;
+      ctx.font = `${spokeFontPx}px ${SANS}`;
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < total; i++) {
+        const spoke = spokes[i];
+        if (spoke.born === null) continue;
+
+        const u = clamp((tick - spoke.born) / 40);
+        const ease = 1 - Math.pow(1 - u, 3);
+        const slide = (1 - ease) * 18 * sc;
+
+        let glow = 0;
+        if (state.done !== null) {
+          let d = Math.abs(i - sweep);
+          d = Math.min(d, total - d);
+          glow = Math.exp(-Math.pow(d / 3.0, 2)) * 0.65;
+        }
+        const pop = u < 0.6 ? 0.9 * Math.sin(Math.PI * clamp((u - 0.1) / 0.5)) : 0;
+        const flare = Math.max(glow, pop);
+
+        const col = mix(spoke.colour, FLASH, flare);
+        const alpha = clamp(0.84 * ease + flare * 0.2);
+
+        const twoPi = Math.PI * 2;
+        const angle = ((spoke.theta + state.rot) % twoPi + twoPi) % twoPi;
+        const radius = r0 + slide;
+        const x = cx + radius * Math.cos(angle);
+        const y = cy - radius * Math.sin(angle);
+
+        ctx.save();
+        ctx.translate(x, y);
+        if (angle > Math.PI / 2 && angle < (3 * Math.PI) / 2) {
+          ctx.rotate(-(angle + Math.PI));
+          ctx.textAlign = "right";
+        } else {
+          ctx.rotate(-angle);
+          ctx.textAlign = "left";
+        }
+        ctx.fillStyle = rgba(col, alpha);
+        ctx.fillText(spoke.text, 0, 0);
+        ctx.restore();
+      }
+
+      // Centre card
+      const k = clamp((tick - 8) / 40);
+      const titleFont = Math.max(7.5, 10.5 * sc);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = rgba(GOLD, 0.85 * k);
+      ctx.font = `600 ${titleFont}px ${SANS}`;
+      ctx.fillText(headingTop, cx, cy - 72 * sc);
+      ctx.fillText("S O R R Y", cx, cy - 55 * sc);
+
+      ctx.strokeStyle = rgba(GOLD, 0.5 * k);
+      ctx.lineWidth = Math.max(0.8, 1 * sc);
+      ctx.beginPath();
+      ctx.moveTo(cx - 26 * sc, cy + 52 * sc);
+      ctx.lineTo(cx + 26 * sc, cy + 52 * sc);
+      ctx.stroke();
+
+      if (state.cur !== null) {
+        const fe = clamp((tick - state.curT) / 14);
+        const phraseColour = mix(CREAM, spokes[state.cur].colour, 0.18);
+        const phraseFont = Math.max(12, 25 * sc);
+        const lineHeight = phraseFont * 1.24;
+
+        ctx.font = `italic ${phraseFont}px ${SERIF}`;
+        ctx.fillStyle = rgba(phraseColour, fe);
+        const lines = wrapText(ctx, PHRASES[state.cur], 246 * sc);
+        const startY = cy - 2 * sc - ((lines.length - 1) * lineHeight) / 2;
+        for (let i = 0; i < lines.length; i++) {
+          ctx.fillText(lines[i], cx, startY + i * lineHeight);
+        }
+
+        const counterFont = Math.max(8.5, 12 * sc);
+        ctx.font = `600 ${counterFont}px ${SANS}`;
+        ctx.fillStyle = rgba(GOLD, 0.78 * fe);
+        const num = String(state.cur + 1).padStart(String(Math.max(100, total)).length, "0");
+        ctx.fillText(`N\u00b0 ${num}`, cx, cy + 72 * sc);
+      }
+
+      ctx.restore();
+    }
+
+
+    // =====================================================================
+    // Controls & Animation Loop
+    // =====================================================================
+    function togglePause() {
+      state.paused = !state.paused;
+      updateHint();
+    }
+
+    canvas.addEventListener("click", togglePause);
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        e.preventDefault();
+        togglePause();
+      } else if (e.key === "r" || e.key === "R") {
+        reset();
+      }
+    });
+    window.addEventListener("resize", resize);
+
+    resize();
+
+    let lastTime = performance.now();
+    let accumulator = 0;
+
+    function loop(now) {
+      const dt = Math.min(100, now - lastTime);
+      lastTime = now;
+
+      if (!state.paused) {
+        accumulator += dt;
+        while (accumulator >= TICK) {
+          step();
+          accumulator -= TICK;
+        }
+      }
+
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
